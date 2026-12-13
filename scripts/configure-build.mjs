@@ -11,9 +11,13 @@ if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(D1_DATABASE_ID)) {
   throw new Error('D1_DATABASE_ID 必须是 UUID。');
 }
 
-const config = JSON.parse(await readFile('wrangler.jsonc.example', 'utf8'));
-config.routes[0].pattern = DEPLOY_HOST;
-config.d1_databases[0].database_id = D1_DATABASE_ID;
-config.vars.PUBLIC_ORIGIN = `https://${DEPLOY_HOST}`;
-config.vars.RP_ID = DEPLOY_HOST;
-await writeFile('wrangler.jsonc', `${JSON.stringify(config, null, 2)}\n`);
+const template = await readFile('cloudflare.config.example.ts', 'utf8');
+if (!template.includes('bin.example.com') || !template.includes('<YOUR_D1_DATABASE_ID>')) {
+  throw new Error('cloudflare.config.example.ts 缺少预期的占位符。');
+}
+
+const config = template
+  .replaceAll('bin.example.com', DEPLOY_HOST)
+  .replaceAll('<YOUR_D1_DATABASE_ID>', D1_DATABASE_ID);
+
+await writeFile('cloudflare.config.ts', config);

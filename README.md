@@ -31,24 +31,23 @@ pnpm cf-types
 
 ## Cloudflare 配置
 
-真实 `wrangler.jsonc` 不提交到仓库。复制模板后替换自己的域名和 D1 ID：
+真实 `cloudflare.config.ts` 不提交到仓库。复制模板后替换自己的域名和 D1 ID：
 
 ```bash
-cp wrangler.jsonc.example wrangler.jsonc
+cp cloudflare.config.example.ts cloudflare.config.ts
 ```
 
-创建 D1 并应用迁移：
+创建 D1 并应用迁移（`cf` 使用本机全局安装版本，默认操作远端数据库，本地模拟加 `--local`）：
 
 ```bash
-pnpm exec wrangler d1 create private-bin
-pnpm exec wrangler d1 migrations apply private-bin --remote
+cf d1 create --name private-bin
+cf d1 migrations apply <YOUR_D1_DATABASE_ID> --dir migrations
 ```
 
 部署：
 
 ```bash
-pnpm build
-pnpm exec wrangler deploy
+pnpm deploy
 ```
 
 注册窗口由 `ALLOW_PASSKEY_REGISTRATION` 控制。注册完可信用户后应改回 `false` 并重新部署。
@@ -65,11 +64,11 @@ pnpm exec wrangler deploy
 - 构建命令：`pnpm install --frozen-lockfile && pnpm build:ci`。
 - 部署命令：`pnpm run deploy`。
 - 构建变量：`PNPM_VERSION=12.3.4`、`SKIP_DEPENDENCY_INSTALL=true`、`DEPLOY_HOST=<YOUR_DOMAIN>`、`D1_DATABASE_ID=<YOUR_D1_DATABASE_ID>`。
-- Node.js 版本由 `.node-version` 固定；pnpm 版本与 `package.json` 的 `packageManager` 保持一致。
+- Node.js 版本由 `.node-version` 固定（需满足 `cf` 的 Node.js 要求）；pnpm 版本与 `package.json` 的 `packageManager` 保持一致。
 
-`pnpm build:ci` 从模板生成 `wrangler.jsonc`，然后依次生成 Worker 类型、运行类型检查、现有测试和生产构建。该命令会覆盖本地 `wrangler.jsonc`；本地使用已有配置时运行 `pnpm check && pnpm build`。
+`pnpm build:ci` 从模板生成 `cloudflare.config.ts`，然后依次生成 Worker 类型（`.cloudflare/types`）、运行类型检查、现有测试和生产构建。该命令会覆盖本地 `cloudflare.config.ts`；本地使用已有配置时运行 `pnpm check && pnpm build`。
 
-域名和 D1 ID 由构建变量提供，生成的真实配置仍不提交。其余 Worker 配置（包括注册开关、限流和 Cron）以 `wrangler.jsonc.example` 为准。自动发布会恢复模板中的配置；通过临时本地配置开放注册后，应及时关闭注册窗口。
+域名和 D1 ID 由构建变量提供，生成的真实配置仍不提交。其余 Worker 配置（包括注册开关、限流和 Cron）以 `cloudflare.config.example.ts` 为准。自动发布会恢复模板中的配置；通过临时本地配置开放注册后，应及时关闭注册窗口。
 
 部署凭据由 Workers Builds 管理，不写入仓库。D1 schema 迁移单独执行，不包含在每次自动发布中。发布后检查首页、`/api/config` 和 `/api/auth/status`，确认注册窗口状态符合预期。
 

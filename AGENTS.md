@@ -19,7 +19,7 @@
 - `https://bin.lainbo.dev`
 - Cloudflare Worker name：`private-bin`
 - D1 database name：`private-bin`
-- D1 database id：见 `wrangler.jsonc`
+- D1 database id：见 `cloudflare.config.ts`
 
 ## 技术栈
 
@@ -28,7 +28,7 @@
 - React 插件：`@vitejs/plugin-react-oxc`
 - 样式：Tailwind CSS v4（`@tailwindcss/vite`）配合 `src/styles.css`
 - 编辑器：Monaco（`@monaco-editor/react`，桌面端懒加载；移动端使用原生 textarea），`monaco-editor` 通过 pnpm 补丁使用修复版 DOMPurify
-- Cloudflare：`@cloudflare/vite-plugin`、Wrangler、Workers Static Assets、D1
+- Cloudflare：`@cloudflare/vite-plugin`（v2）、`cf` CLI（全局安装，CI 下通过 `scripts/run-cf.mjs` 回退 `npx cf@latest`）、Workers Static Assets、D1
 - 测试：Vitest
 - 加密：浏览器 Web Crypto + WebAssembly，AES-GCM + Argon2id（64 MiB、4 次、并行度 5）
 - Passkey/WebAuthn：`@simplewebauthn/browser`、`@simplewebauthn/server`
@@ -62,8 +62,8 @@
 - `src/worker/response.ts`：JSON 响应、安全响应头、同源检查。
 - `src/worker/rate-limit.ts`：原生 Rate Limiting 检查及 HTTP 429 重试提示。
 - `migrations/0001_initial.sql`：D1 schema。
-- `wrangler.jsonc`：本地真实 Cloudflare Worker、Static Assets、D1、域名和公开环境变量配置，已在 `.gitignore` 中排除。
-- `wrangler.jsonc.example`：可提交的 Cloudflare 配置模板；新环境部署时复制为 `wrangler.jsonc` 后替换域名和 D1 ID。
+- `cloudflare.config.ts`：本地真实 Cloudflare Worker、Static Assets、D1、域名和公开环境变量配置，已在 `.gitignore` 中排除。
+- `cloudflare.config.example.ts`：可提交的 Cloudflare 配置模板；新环境部署时复制为 `cloudflare.config.ts` 后替换域名和 D1 ID。
 - `tests/`：Vitest 测试，覆盖前端加密解密、paste 读取与阅后即焚、管理员用户操作和安全响应头。
 
 ## 本地开发
@@ -87,33 +87,32 @@ pnpm cf-types
 
 自动发布使用 Workers Builds：`main` 推送触发，关闭非生产分支构建。构建命令为 `pnpm install --frozen-lockfile && pnpm build:ci`，部署命令为 `pnpm run deploy`。Cloudflare 构建变量设置 `PNPM_VERSION=12.3.4`、`SKIP_DEPENDENCY_INSTALL=true`、`DEPLOY_HOST` 和 `D1_DATABASE_ID`；Node.js 版本由 `.node-version` 固定。
 
-`scripts/configure-build.mjs` 从 `wrangler.jsonc.example` 和上述部署标识生成真实 `wrangler.jsonc`。自动构建随后执行 `cf-types`、类型检查、现有测试和构建。模板是自动发布的 Worker 配置依据，限流、Cron、注册开关等变更必须同步到模板。真实配置继续忽略；本地使用已有配置时运行 `pnpm check && pnpm build`，不要执行会覆盖配置的 `build:ci`。D1 迁移单独执行。
+`scripts/configure-build.mjs` 从 `cloudflare.config.example.ts` 和上述部署标识生成真实 `cloudflare.config.ts`。自动构建随后执行 `cf-types`、类型检查、现有测试和构建。模板是自动发布的 Worker 配置依据，限流、Cron、注册开关等变更必须同步到模板。真实配置继续忽略；本地使用已有配置时运行 `pnpm check && pnpm build`，不要执行会覆盖配置的 `build:ci`。D1 迁移单独执行。
 
 当前部署形态是单个 Worker：
 
 - Worker 处理 `/api/*`
 - Static Assets 服务前端 SPA
-- `not_found_handling` 使用 `single-page-application`
-- `run_worker_first` 为 `true`
+- `assets.notFoundHandling` 使用 `single-page-application`
+- `assets.runWorkerFirst` 为 `true`
 - 自定义域名为 `bin.lainbo.dev`
-- `workers_dev` 为 `false`
+- `workersDev` 为 `false`
 - Cron 每 5 分钟清理过期数据；读取时仍立即校验过期时间。
 - `AUTH_RATE_LIMITER` 按来源 IP 合并限制登录和注册接口为每分钟 30 次。
 - `CREATE_RATE_LIMITER` 按已认证用户限制创建接口为每分钟 10 次。
 
-公开仓库不会提交真实 `wrangler.jsonc`。首次部署时：
+公开仓库不会提交真实 `cloudflare.config.ts`。首次部署时：
 
 ```bash
-cp wrangler.jsonc.example wrangler.jsonc
+cp cloudflare.config.example.ts cloudflare.config.ts
 ```
 
-然后替换 `database_id`、`PUBLIC_ORIGIN`、`RP_ID` 和 `routes.pattern`。
+然后替换 `DB.id`、`PUBLIC_ORIGIN`、`RP_ID` 和 `domains`。
 
 部署命令：
 
 ```bash
-pnpm build
-pnpm exec wrangler deploy
+pnpm deploy
 ```
 
 部署前建议跑：
@@ -123,17 +122,17 @@ pnpm cf-types
 pnpm typecheck
 pnpm test
 pnpm build
-pnpm exec wrangler deploy --dry-run
+cf deploy --dry-run --prebuilt
 ```
 
-D1 migration：
+D1 migration（`cf` 默认对远端执行，本地模拟加 `--local`）：
 
 ```bash
-pnpm exec wrangler d1 migrations apply private-bin --remote
-pnpm exec wrangler d1 migrations list private-bin --remote
+cf d1 migrations apply <DATABASE_ID> --dir migrations
+cf d1 migrations list <DATABASE_ID> --dir migrations
 ```
 
-修改 `wrangler.jsonc` 后，记得运行：
+修改 `cloudflare.config.ts` 后，记得运行：
 
 ```bash
 pnpm cf-types
@@ -141,7 +140,7 @@ pnpm cf-types
 
 ## 环境变量和注册窗口
 
-当前公开配置在 `wrangler.jsonc` 的 `vars`：
+当前公开配置在 `cloudflare.config.ts` 的 `worker.env`：
 
 - `ALLOW_PASSKEY_REGISTRATION=false`
 - `PUBLIC_ORIGIN=https://bin.lainbo.dev`
@@ -296,7 +295,7 @@ fragment 不会发送到服务端。二维码只包含完整 URL，不包含查�
 - 不要把查看密码、明文、URL fragment key 发给 Worker。
 - 新增依赖前先确认 `pnpm-lock.yaml`，使用 `pnpm`。
 - 新增 Cloudflare binding 或 `vars` 后运行 `pnpm cf-types`。
-- 修改 D1 schema 时通过 `wrangler d1 migrations create` 或手写新 migration 文件，不要直接改已上线 migration 的语义。
+- 修改 D1 schema 时手写新的编号 SQL migration 文件放到 `migrations/` 目录，不要直接改已上线 migration 的语义。
 - 变更 UI 后至少检查 375px 宽移动视口是否没有水平滚动和控件重叠。
 - Shiki 使用细粒度懒加载，不要改回整包 `createHighlighter` 导入。
 - 换行符统一 LF。
@@ -315,7 +314,7 @@ Cloudflare 配置或 Worker 改动：
 
 ```bash
 pnpm cf-types
-pnpm exec wrangler deploy --dry-run
+cf deploy --dry-run
 ```
 
 部署后 smoke test：
