@@ -64,7 +64,7 @@
 - `migrations/0001_initial.sql`：D1 schema。
 - `cloudflare.config.ts`：本地真实 Cloudflare Worker、Static Assets、D1、域名和公开环境变量配置，已在 `.gitignore` 中排除。
 - `cloudflare.config.example.ts`：可提交的 Cloudflare 配置模板；新环境部署时复制为 `cloudflare.config.ts` 后替换域名和 D1 ID。
-- `tests/`：Vitest 测试，覆盖前端加密解密、paste 读取与阅后即焚、管理员用户操作和安全响应头。
+- `tests/`：Vitest 测试，覆盖前端加密解密、paste 读取与阅后即焚、管理员用户操作、cookie 解析和安全响应头。
 
 ## 本地开发
 
@@ -223,6 +223,7 @@ Cookie/session 约定：
 - 登录 session 使用随机 token。
 - 服务端只保存 token hash。
 - Cookie 使用 `HttpOnly`、`Secure`、`SameSite=Lax`。
+- 父域名下其他站点的 cookie 也会随请求发来，解析时遇到无法解码的值保留原文，不能让请求失败。
 
 同源保护：
 
